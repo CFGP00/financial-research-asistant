@@ -16,10 +16,17 @@ STOP_WORDS = set(
 
 
 def terms(text: str) -> set[str]:
-    return set(re.findall(r"[^\W_]+", text.casefold())) - STOP_WORDS
+    tokens = set()
+    for word in re.findall(r"[^\W_]+", text.casefold()):
+        if word in STOP_WORDS:
+            continue
+        if len(word) > 3 and word.endswith("s"):
+            word = word[:-1]
+        tokens.add(word)
+    return tokens
 
 
-def retrieve(question: str, sources_dir: Path, top_k: int = 5) -> list[dict]:
+def retrieve(question: str, sources_dir: Path, top_k: int = 5, *, source: str | None = None) -> list[dict]:
     """Rank pages by the number of distinct question terms in their text."""
     if top_k < 1:
         raise ValueError("top-k must be positive")
@@ -27,7 +34,10 @@ def retrieve(question: str, sources_dir: Path, top_k: int = 5) -> list[dict]:
     if not query:
         raise ValueError("question must contain at least one searchable term")
 
-    paths = sorted(sources_dir.glob("*.jsonl"))
+    if source is None:
+        paths = sorted(sources_dir.glob("*.jsonl"))
+    else:
+        paths = [sources_dir / Path(source).with_suffix(".jsonl").name]
     if not paths:
         raise ValueError(f"no page JSONL files found in {sources_dir}")
 
@@ -47,6 +57,8 @@ def retrieve(question: str, sources_dir: Path, top_k: int = 5) -> list[dict]:
                     and page["page"] >= 1
                 ):
                     raise ValueError(f"{path}:{number}: expected source, page number, and text")
+                if source is not None and page["source"] != source:
+                    continue
                 score = len(query & terms(page["text"]))
                 if score:
                     matches.append((score, page))
